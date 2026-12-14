@@ -66,6 +66,12 @@
   .who-select{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-soft);}
   .sync-dot{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--ink-soft);font-weight:600;}
   .sync-dot .d{width:7px;height:7px;border-radius:50%;background:var(--green-bright);}
+  .sync-dot.warn .d{background:#e0a33a;}
+  .sync-dot.bad{color:var(--red);cursor:pointer;}
+  .sync-dot.bad .d{background:var(--red);}
+  #toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#132a20;color:#fff;padding:12px 16px;border-radius:12px;font-size:13.5px;line-height:1.4;max-width:min(92vw,460px);box-shadow:0 8px 24px rgba(0,0,0,0.2);opacity:0;pointer-events:none;transition:all .25s;z-index:80;}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  .tag.pending{background:#fbeccf;color:#8a5a10;}
   select, input, button{
     font-family:inherit;
     font-size:14px;
@@ -200,10 +206,20 @@
   .notice{background:var(--gold-soft);border:1px solid #f0dcb2;color:#7a5718;border-radius:var(--radius-sm);padding:12px 14px;font-size:13px;line-height:1.5;margin-bottom:16px;}
   .help{font-size:12px;color:var(--ink-soft);margin-top:6px;line-height:1.45;}
   .radio-row{display:flex;gap:6px;flex-wrap:wrap;}
-  .radio-row label.opt{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:13px;font-weight:600;text-transform:none;color:var(--ink);background:#fff;cursor:pointer;margin:0;letter-spacing:0;}
-  .radio-row label.opt:has(input:checked){border-color:var(--green);background:var(--green-soft);color:var(--green);}
-  .radio-row input{width:auto !important;margin:0;}
+  .radio-row label.opt, .end-row label.opt{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:13px;font-weight:600;text-transform:none;color:var(--ink);background:#fff;cursor:pointer;margin:0;letter-spacing:0;}
+  .radio-row label.opt:has(input:checked), .end-row label.opt:has(input:checked){border-color:var(--green);background:var(--green-soft);color:var(--green);}
+  .radio-row input, .end-row input[type=radio]{width:auto !important;margin:0;}
   .check-row{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);}
+  .repeat-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .repeat-row input[type=number]{width:76px !important;}
+  .repeat-row select{width:auto !important;flex:1;min-width:120px;}
+  .wd-row{display:flex;gap:6px;flex-wrap:wrap;}
+  .entry-form .wd-row label, .wd-row label{display:inline-flex;padding:0;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#fff;font-weight:700;font-size:13px;cursor:pointer;margin:0;text-transform:none;letter-spacing:0;color:var(--ink);}
+  .entry-form .wd-row label:has(input:checked), .wd-row label:has(input:checked){background:var(--green);border-color:var(--green);color:#fff;}
+  .wd-row input{position:absolute;opacity:0;pointer-events:none;width:1px !important;}
+  .end-row{display:grid;grid-template-columns:auto 1fr;gap:8px 10px;align-items:center;}
+  .end-row label.opt{justify-self:start;}
+  .rule-summary{background:var(--green-soft);color:var(--green);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:600;line-height:1.45;}
   .check-row input{width:auto !important;}
 
   /* Tarjetas de recurrentes e inversiones */
@@ -272,6 +288,8 @@
     }
     table.mobile-cards td:last-child{ justify-content:flex-end; padding-top:8px; }
     table.mobile-cards td:last-child::before{ content:none; }
+    table.mobile-cards.keep-last td:last-child{ justify-content:space-between; padding-top:6px; }
+    table.mobile-cards.keep-last td:last-child::before{ content:attr(data-label); }
   }
 
   form.entry-form{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:16px;}
@@ -373,7 +391,7 @@
   <div class="header-top">
     <h1>Casa <span>Finanzas</span></h1>
     <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-      <span class="sync-dot"><span class="d"></span>Sincronizado</span>
+      <span class="sync-dot ok" id="syncStatus" role="status"><span class="d"></span><span class="t">Conectando…</span></span>
       <div class="who-select">
         Quién soy:
         <select id="whoAmI">
@@ -466,6 +484,12 @@
 
   <!-- INGRESOS -->
   <section id="view-ingresos" class="view">
+    <div class="segmented" id="ingresosSeg">
+      <button data-sub="ingresos-registro" class="active">Ingresos</button>
+      <button data-sub="ingresos-recurrentes">Recurrentes</button>
+    </div>
+
+    <div class="subview active" id="sub-ingresos-registro">
     <div class="grid-2" style="margin-bottom:8px;">
       <div class="card">
         <h3>Agregar ingreso</h3>
@@ -502,7 +526,7 @@
             <button type="button" class="btn secondary" id="copyLastMonthBtn">Copiar ingresos fijos del periodo anterior</button>
           </div>
         </form>
-        <p style="font-size:12px;color:var(--ink-soft);margin-top:10px;">Registrar un ingreso "Crédito Banorte" con su fecha real cierra el periodo anterior un día antes de esa fecha y abre uno nuevo.</p>
+        <p style="font-size:12px;color:var(--ink-soft);margin-top:10px;">Cada mes va del 1 al último día. Lo que sobra o falta de un mes no pasa al siguiente; queda registrado en Reporte, en el historial de sobrantes.</p>
       </div>
       <div class="card">
         <h3>Subcuentas del periodo</h3>
@@ -522,6 +546,30 @@
     <div class="card">
       <h3>Movimientos de ingreso del periodo</h3>
       <div id="incomeTableWrap"><div class="empty">Sin ingresos registrados en este periodo.</div></div>
+    </div>
+    </div>
+
+    <!-- INGRESOS RECURRENTES -->
+    <div class="subview" id="sub-ingresos-recurrentes">
+      <div class="notice" id="recIncSetupNotice" style="display:none;"></div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Nuevo ingreso recurrente</h3>
+          <form class="entry-form" id="recIncForm"></form>
+        </div>
+        <div class="card">
+          <h3>Próximos ingresos <span class="hint">siguientes 30 días</span></h3>
+          <div id="recIncUpcoming"><div class="empty">Sin ingresos próximos.</div></div>
+          <p class="help">Cada ingreso recurrente se registra solo el día que le toca, cuando alguno de los dos abre la app. Si borras un ingreso que se generó así, no se vuelve a crear.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="toolbar" style="margin-bottom:12px;">
+          <h3 style="margin:0;flex:1;">Mis ingresos recurrentes</h3>
+          <span class="hint" id="recIncMonthlyTotal" style="font-size:12.5px;color:var(--ink-soft);"></span>
+        </div>
+        <div id="recIncList" class="item-list"><div class="empty">Aún no hay ingresos recurrentes.</div></div>
+      </div>
     </div>
   </section>
 
@@ -710,6 +758,12 @@
       <h3>Quién pagó qué</h3>
       <table class="mobile-cards"><thead><tr><th>Persona</th><th>Monto pagado</th><th>%</th></tr></thead><tbody id="repPersonBody"></tbody></table>
     </div>
+    <div class="card" style="margin-bottom:16px;">
+      <h3>Historial de sobrantes <span class="hint">meses cerrados</span></h3>
+      <p class="help" style="margin-top:0;margin-bottom:12px;">Cada mes empieza en cero: lo que sobra no pasa al siguiente. Aquí queda el registro de cuánto sobró (o faltó) en cada fuente al cerrar el mes, y qué porcentaje del ingreso representó.</p>
+      <div id="savingsSummary" class="report-grid" style="margin-bottom:12px;"></div>
+      <table class="mobile-cards keep-last"><thead><tr><th>Mes</th><th>Ingresos</th><th>Gastos</th><th>Sobrante general</th><th>Sobrante Crédito Banorte</th><th>Sobrante total</th><th>% del ingreso</th></tr></thead><tbody id="savingsBody"></tbody></table>
+    </div>
     <div class="card">
       <h3>Todos los movimientos del periodo</h3>
       <table class="mobile-cards"><thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th>Categoría/Tipo</th><th>Quién</th><th>Monto</th></tr></thead><tbody id="repAllBody"></tbody></table>
@@ -723,7 +777,7 @@
         <h3>Crédito Banorte</h3>
         <label style="font-size:11.5px;color:var(--ink-soft);font-weight:700;text-transform:uppercase;">Monto sugerido por periodo (MXN)</label>
         <input type="number" id="banorteLimitInput" style="margin-top:6px;width:100%;max-width:200px;">
-        <p style="font-size:12.5px;color:var(--ink-soft);margin-top:10px;">Este monto solo pre-llena el campo cuando registras un ingreso tipo "Crédito Banorte". No se aplica solo: cada vez que caiga ese depósito (normalmente el 26 o 27) regístralo con su fecha real. Eso cierra el periodo anterior un día antes y abre el nuevo periodo desde esa fecha.</p>
+        <p style="font-size:12.5px;color:var(--ink-soft);margin-top:10px;">Este monto pre-llena el campo cuando registras un ingreso tipo "Crédito Banorte". Para que se registre solo cada mes, agrégalo en Ingresos, pestaña Recurrentes.</p>
       </div>
       <div class="card">
         <h3>Categorías de gasto</h3>
@@ -775,6 +829,8 @@
   </button>
 </nav>
 
+<div id="toast" role="status" aria-live="polite"></div>
+
 <div class="modal-bg" id="modalBg">
   <div class="modal" role="dialog" aria-modal="true">
     <h3 id="modalTitle">-</h3>
@@ -824,14 +880,22 @@
     document.querySelector('main').style.display = 'none';
     return;
   }
-  const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  // Cada petición se corta a los 15 segundos: con mala señal, el celular puede quedarse esperando para siempre.
+  const timeoutFetch = (url, opts) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(()=>ctrl.abort(), 15000);
+    if(opts && opts.signal) opts.signal.addEventListener('abort', ()=>ctrl.abort());
+    return fetch(url, Object.assign({}, opts, { signal: ctrl.signal })).finally(()=>clearTimeout(t));
+  };
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: timeoutFetch } });
 
   let cache = {
     categories: DEFAULT_CATEGORIES.slice(), banorteLimit: 10000, incomes: [], expenses: [],
     recurring: [], investments: [], invMoves: [],
     invSettings: { cons:null, base:null, opt:null, fx_manual:null },
     hasInvSettingsCol: false,
-    tablesOk: { recurring:true, investments:true }
+    recurringInc: [],
+    tablesOk: { recurring:true, investments:true, recurringInc:true, ruleCol:true }
   };
 
   const fmt = (n) => '$' + (Number(n)||0).toLocaleString('es-MX',{minimumFractionDigits:2, maximumFractionDigits:2});
@@ -846,18 +910,142 @@
   const personOptions = () => ['Lauren','Alexis'].map(p=>`<option value="${p}">${p}</option>`).join('');
   const isMissingTable = (err) => !!err && (err.code === 'PGRST205' || err.code === '42P01' || /could not find the table|does not exist/i.test(err.message||''));
 
-  // Envuelve una escritura a Supabase: si falla, avisa con un mensaje claro y regresa false.
-  async function save(promise, what){
-    const { error } = await promise;
-    if(!error) return true;
+  // ---------- Conexión: reintentos, estado y pendientes ----------
+  // Un error "transitorio" es uno de red o del servidor (sin señal, Supabase lento o caído). Esos se reintentan.
+  // Un error de datos (columna que falta, valor no permitido) no se arregla reintentando.
+  const sleep = (ms) => new Promise(r=>setTimeout(r, ms));
+  function isTransient(res){
+    if(!res || !res.error) return false;
+    const st = res.status;
+    if(!st || st >= 500 || st === 408 || st === 429) return true;
+    return /fetch|network|load failed|timeout|abort/i.test(res.error.message || '');
+  }
+  // Ejecuta una consulta hasta 3 veces (espera 1 s y 3 s entre intentos) si el error es de conexión.
+  async function run(query, tries){
+    tries = tries || 3;
+    let res;
+    for(let i=0; i<tries; i++){
+      try { res = await (typeof query === 'function' ? query() : query); }
+      catch(err){ res = { data:null, error:{ message: String(err && err.message || err) }, status:0 }; }
+      if(!isTransient(res)) break;
+      if(i < tries-1) await sleep(i===0 ? 1000 : 3000);
+    }
+    // Si un reintento de alta choca con el mismo id, el primer intento sí llegó: es éxito.
+    if(res && res.error && res.error.code === '23505' && tries > 1) return { data:null, error:null, status:201 };
+    return res;
+  }
+
+  const OUTBOX_KEY = 'casaFinanzas_pendientes';
+  const SNAPSHOT_KEY = 'casaFinanzas_ultimaCopia';
+  const lsGet = (k, d) => { try{ const v = JSON.parse(localStorage.getItem(k)); return v===null||v===undefined ? d : v; }catch(_){ return d; } };
+  const lsSet = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(_){} };
+  let outbox = lsGet(OUTBOX_KEY, []);   // [{table, row}]
+  let online = true;
+
+  function setStatus(state){
+    online = state === 'ok';
+    const el = document.getElementById('syncStatus');
+    if(!el) return;
+    const n = outbox.length;
+    const pend = n ? ' · ' + n + (n===1 ? ' pendiente' : ' pendientes') : '';
+    const map = {
+      ok:      ['ok',   n ? 'Enviando pendientes' : 'Sincronizado'],
+      trying:  ['warn', 'Reconectando…'],
+      offline: ['bad',  'Sin conexión' + pend]
+    };
+    const [cls, text] = map[state] || map.ok;
+    el.className = 'sync-dot ' + cls;
+    el.querySelector('.t').textContent = text;
+    el.title = state === 'offline' ? 'Toca para reintentar' : '';
+  }
+  let toastTimer;
+  function toast(msg, ms){
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>el.classList.remove('show'), ms || 4500);
+  }
+
+  // Alta de un gasto o ingreso. Si no hay conexión, se guarda en este celular y se envía sola al reconectar.
+  async function insertOrQueue(table, row, what){
+    const res = await run(()=>db.from(table).insert(row));
+    if(!res.error){ return 'saved'; }
+    if(isTransient(res)){
+      outbox.push({ table, row });
+      lsSet(OUTBOX_KEY, outbox);
+      setStatus('offline');
+      scheduleReconnect();
+      toast('Sin conexión. Guardé ' + what + ' en este celular y lo envío en cuanto regrese la señal.', 6000);
+      return 'queued';
+    }
+    reportSaveError(res.error, what);
+    return 'failed';
+  }
+  let flushing = false;
+  async function flushOutbox(){
+    if(flushing || !outbox.length) return true;
+    flushing = true;
+    try{
+      while(outbox.length){
+        const item = outbox[0];
+        // upsert con ignorar duplicados: si ya había llegado, no se duplica
+        const res = await run(()=>db.from(item.table).upsert(item.row, { onConflict:'id', ignoreDuplicates:true }), 2);
+        if(res.error){
+          if(isTransient(res)) return false;
+          console.error('Pendiente descartado', item, res.error);
+          toast('Un movimiento pendiente no se pudo guardar (' + (res.error.message||'error') + '). Revisa y vuelve a capturarlo.', 8000);
+        }
+        outbox.shift();
+        lsSet(OUTBOX_KEY, outbox);
+      }
+      return true;
+    } finally { flushing = false; }
+  }
+  let reconnectTimer = null;
+  function scheduleReconnect(){
+    if(reconnectTimer) return;
+    reconnectTimer = setTimeout(async ()=>{ reconnectTimer = null; await reconnect(); }, 20000);
+  }
+  let reconnecting = false;
+  async function reconnect(){
+    if(reconnecting) return false;
+    reconnecting = true;
+    try{
+      setStatus('trying');
+      const ok = await fetchAll();
+      if(ok){
+        if(outbox.length){
+          if(await flushOutbox()){ await fetchAll(); toast('Listo, se enviaron los movimientos pendientes.'); }
+          else { setStatus('offline'); scheduleReconnect(); }
+        }
+        if(await generateAllRecurring()) await fetchAll();
+        refreshPeriods(); renderAll();
+      }
+      return ok;
+    } finally { reconnecting = false; }
+  }
+  window.addEventListener('online', ()=>reconnect());
+
+  function reportSaveError(error, what){
     console.error(what, error);
     if(error.code === '23514'){
       alert('La base de datos todavía no acepta este valor (' + what + '). Falta correr el SQL de configuración en Supabase.');
-    } else if(isMissingTable(error) || error.code === '42703' || error.code === 'PGRST204'){
+    } else if(isMissingTable(error) || error.code === '42703' || error.code === 'PGRST204' || error.code === '42501'){
       alert('Falta un paso de configuración en Supabase para ' + what + '. Corre el SQL de configuración y recarga la página.');
     } else {
       alert('No se pudo guardar (' + what + '): ' + (error.message || 'error desconocido'));
     }
+  }
+  // Envuelve una escritura a Supabase (con reintentos): si falla, avisa con un mensaje claro y regresa false.
+  async function save(query, what){
+    const res = await run(query);
+    if(!res.error) return true;
+    if(isTransient(res)){
+      setStatus('offline'); scheduleReconnect();
+      alert('No hay conexión con la base de datos y no se pudo guardar ' + what + '. Revisa tu señal e inténtalo de nuevo en un momento.');
+      return false;
+    }
+    reportSaveError(res.error, what);
     return false;
   }
 
@@ -886,19 +1074,55 @@
   }
 
   // ---------- Supabase: fetch + mutate ----------
+  const mapIncome = r=>({ id:r.id, date:r.date, type:r.type, amount:Number(r.amount), person:r.person, desc:r.description||'' });
+  const mapExpense = r=>({ id:r.id, date:r.date, name:r.name, category:r.category, amount:Number(r.amount), person:r.person, method:r.method });
+  // Regla de recurrencia. Los recurrentes viejos (solo con "frequency") se traducen a la regla nueva.
+  const LEGACY_RULE = {
+    semanal:{unit:'week',interval:1}, quincenal:{unit:'week',interval:2}, mensual:{unit:'month',interval:1},
+    bimestral:{unit:'month',interval:2}, trimestral:{unit:'month',interval:3}, semestral:{unit:'month',interval:6}, anual:{unit:'year',interval:1}
+  };
+  function normRule(r){
+    const base = (r.rule && r.rule.unit) ? r.rule : (LEGACY_RULE[r.frequency] || LEGACY_RULE.mensual);
+    const startWd = r.start_date ? new Date(r.start_date+'T00:00:00Z').getUTCDay() : 1;
+    return {
+      unit: base.unit || 'month',
+      interval: Math.max(1, parseInt(base.interval,10) || 1),
+      weekdays: (base.weekdays && base.weekdays.length) ? base.weekdays.map(Number).sort() : [startWd],
+      monthly: base.monthly || 'day'
+    };
+  }
+  const mapRecurring = r=>({
+    id:r.id, name:r.name, category:r.category, amount:Number(r.amount), person:r.person, method:r.method, type:r.type,
+    frequency:r.frequency, rule: normRule(r), start_date:r.start_date, end_type:r.end_type||'never', end_date:r.end_date,
+    total_payments: r.total_payments ? Number(r.total_payments) : null,
+    active: r.active !== false, generated_through: r.generated_through
+  });
+
+  // Agrega los movimientos que siguen pendientes en este celular, para que se vean aunque no se hayan enviado.
+  function mergeOutbox(){
+    outbox.forEach(item=>{
+      if(item.table==='expenses' && !cache.expenses.some(e=>e.id===item.row.id)) cache.expenses.push(Object.assign(mapExpense(item.row), { pending:true }));
+      if(item.table==='incomes' && !cache.incomes.some(i=>i.id===item.row.id)) cache.incomes.push(Object.assign(mapIncome(item.row), { pending:true }));
+    });
+  }
+
+  // Trae todo de Supabase. Regresa true si pudo; si no, deja la última copia buena y marca "Sin conexión".
   async function fetchAll(){
     const [incRes, expRes, setRes] = await Promise.all([
-      db.from('incomes').select('*'),
-      db.from('expenses').select('*'),
-      db.from('app_settings').select('*').eq('id',1).maybeSingle()
+      run(()=>db.from('incomes').select('*')),
+      run(()=>db.from('expenses').select('*')),
+      run(()=>db.from('app_settings').select('*').eq('id',1).maybeSingle())
     ]);
-    if(incRes.error || expRes.error || setRes.error){
-      console.error(incRes.error||expRes.error||setRes.error);
-      alert('No se pudo conectar con la base de datos. Revisa SUPABASE_URL / SUPABASE_ANON_KEY y que hayas corrido el SQL de configuración.');
-      return;
+    const bad = [incRes, expRes, setRes].find(r=>r.error);
+    if(bad){
+      console.error(bad.error);
+      if(isTransient(bad)){ setStatus('offline'); scheduleReconnect(); }
+      else { setStatus('offline'); toast('Error de la base de datos: ' + (bad.error.message||'') , 8000); }
+      mergeOutbox();
+      return false;
     }
-    cache.incomes = (incRes.data||[]).map(r=>({ id:r.id, date:r.date, type:r.type, amount:Number(r.amount), person:r.person, desc:r.description||'' }));
-    cache.expenses = (expRes.data||[]).map(r=>({ id:r.id, date:r.date, name:r.name, category:r.category, amount:Number(r.amount), person:r.person, method:r.method }));
+    cache.incomes = (incRes.data||[]).map(mapIncome);
+    cache.expenses = (expRes.data||[]).map(mapExpense);
     if(setRes.data){
       cache.categories = (setRes.data.categories && setRes.data.categories.length) ? setRes.data.categories : DEFAULT_CATEGORIES.slice();
       cache.banorteLimit = Number(setRes.data.banorte_limit)||10000;
@@ -906,22 +1130,21 @@
       cache.invSettings = Object.assign({ cons:null, base:null, opt:null, fx_manual:null }, setRes.data.inv_settings || {});
     }
 
-    // Tablas nuevas (recurrentes e inversiones). Si aún no existen, la app sigue funcionando y muestra un aviso.
-    const [recRes, invRes, movRes] = await Promise.all([
-      db.from('recurring_expenses').select('*'),
-      db.from('investments').select('*'),
-      db.from('investment_moves').select('*')
+    // Tablas opcionales (recurrentes e inversiones). Si aún no existen, la app sigue funcionando y muestra un aviso.
+    const [recRes, recIncRes, ruleRes, invRes, movRes] = await Promise.all([
+      run(()=>db.from('recurring_expenses').select('*')),
+      run(()=>db.from('recurring_incomes').select('*')),
+      run(()=>db.from('recurring_expenses').select('rule').limit(1)),
+      run(()=>db.from('investments').select('*')),
+      run(()=>db.from('investment_moves').select('*'))
     ]);
     cache.tablesOk.recurring = !recRes.error;
+    cache.tablesOk.recurringInc = !recIncRes.error;
+    cache.tablesOk.ruleCol = !ruleRes.error;
     cache.tablesOk.investments = !invRes.error && !movRes.error;
-    if(recRes.error && !isMissingTable(recRes.error)) console.error(recRes.error);
-    if(invRes.error && !isMissingTable(invRes.error)) console.error(invRes.error);
-    cache.recurring = (recRes.data||[]).map(r=>({
-      id:r.id, name:r.name, category:r.category, amount:Number(r.amount), person:r.person, method:r.method,
-      frequency:r.frequency, start_date:r.start_date, end_type:r.end_type||'never', end_date:r.end_date,
-      total_payments: r.total_payments ? Number(r.total_payments) : null,
-      active: r.active !== false, generated_through: r.generated_through
-    }));
+    [recRes, recIncRes, invRes].forEach(r=>{ if(r.error && !isMissingTable(r.error)) console.error(r.error); });
+    cache.recurring = (recRes.data||[]).map(mapRecurring);
+    cache.recurringInc = (recIncRes.data||[]).map(mapRecurring);
     cache.investments = (invRes.data||[]).map(r=>({
       id:r.id, name:r.name, institution:r.institution||'', kind:r.kind||'fija', currency:r.currency||'MXN',
       balance:Number(r.balance)||0, annual_rate: (r.annual_rate===null || r.annual_rate===undefined || r.annual_rate==='') ? null : Number(r.annual_rate),
@@ -931,6 +1154,40 @@
       id:r.id, investment_id:r.investment_id, date:r.date, kind:r.kind, amount:Number(r.amount)||0,
       balance_after:Number(r.balance_after)||0, note:r.note||'', created_at:r.created_at
     }));
+    mergeOutbox();
+    lsSet(SNAPSHOT_KEY, { at: new Date().toISOString(), incomes: incRes.data, expenses: expRes.data, settings: setRes.data });
+    setStatus('ok');
+    if(outbox.length && !reconnecting) setTimeout(reconnect, 0);
+    return true;
+  }
+  // Si al abrir la app no hay conexión, muestra la última copia guardada en este celular.
+  function loadSnapshot(){
+    const snap = lsGet(SNAPSHOT_KEY, null);
+    if(!snap) return false;
+    cache.incomes = (snap.incomes||[]).map(mapIncome);
+    cache.expenses = (snap.expenses||[]).map(mapExpense);
+    if(snap.settings && snap.settings.categories && snap.settings.categories.length) cache.categories = snap.settings.categories;
+    mergeOutbox();
+    return true;
+  }
+  async function deleteRow(table, id, what){
+    const i = outbox.findIndex(o=>o.table===table && o.row.id===id);
+    if(i >= 0){
+      // Todavía no se había enviado: basta con quitarlo de este celular
+      outbox.splice(i,1); lsSet(OUTBOX_KEY, outbox);
+      cache[table] = cache[table].filter(r=>r.id!==id);
+      setStatus(online ? 'ok' : 'offline');
+      localRefresh();
+      return;
+    }
+    if(!(await save(()=>db.from(table).delete().eq('id', id), what))) return;
+    await afterMutation();
+  }
+  function localRefresh(jumpDate){
+    mergeOutbox();
+    refreshPeriods();
+    if(jumpDate) currentPeriodIndex = periodIndexForDate(jumpDate);
+    renderAll();
   }
   async function afterMutation(jumpDate){
     await fetchAll();
@@ -939,50 +1196,54 @@
     renderAll();
   }
 
-  // ---------- Periods (anchored on Crédito Banorte deposit dates) ----------
+  // ---------- Periodos: meses calendario ----------
+  // Cada periodo es un mes completo (1 al último día). El mes actual siempre existe aunque no haya ingresos,
+  // y lo que sobra o falta de un mes no pasa al siguiente: cada mes empieza en cero.
   let periods = [];
   let currentPeriodIndex = 0;
 
+  function lastDayOfMonth(ym){
+    const [y,m] = ym.split('-').map(Number);
+    return ym + '-' + String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2,'0');
+  }
+  function nextYm(ym){
+    const [y,m] = ym.split('-').map(Number);
+    return m===12 ? (y+1) + '-01' : y + '-' + String(m+1).padStart(2,'0');
+  }
   function computePeriods(){
-    const bIncomes = cache.incomes.filter(i=>i.type==='banorte').slice().sort((a,b)=>a.date.localeCompare(b.date));
-    if(bIncomes.length===0){
-      const ym = todayStr().slice(0,7);
-      return [{ start:'0000-01-01', end:null, label: monthLabel(ym), key:'fallback' }];
+    const todayYm = todayStr().slice(0,7);
+    const dates = cache.incomes.map(i=>i.date).concat(cache.expenses.map(e=>e.date)).filter(Boolean).sort();
+    let ym = dates.length ? dates[0].slice(0,7) : todayYm;
+    if(ym > todayYm) ym = todayYm;
+    const lastYm = dates.length && dates[dates.length-1].slice(0,7) > todayYm ? dates[dates.length-1].slice(0,7) : todayYm;
+    const out = [];
+    while(ym <= lastYm && out.length < 600){
+      out.push({
+        start: ym + '-01', rangeStart: ym + '-01', end: lastDayOfMonth(ym),
+        label: monthLabel(ym), key: ym, current: ym === todayYm, future: ym > todayYm, closed: ym < todayYm
+      });
+      ym = nextYm(ym);
     }
-    return bIncomes.map((inc, idx)=>{
-      const start = inc.date;
-      const end = idx+1 < bIncomes.length ? addDays(bIncomes[idx+1].date, -1) : null;
-      const labelYm = monthOf(addDays(start, 5));
-      return {
-        start,
-        rangeStart: idx===0 ? '0000-01-01' : start,
-        end,
-        label: monthLabel(labelYm),
-        key: start
-      };
-    });
+    return out;
+  }
+  function todayPeriodIndex(){
+    const idx = periods.findIndex(p=>p.current);
+    return idx >= 0 ? idx : periods.length-1;
   }
   function refreshPeriods(){
     const prevKey = periods[currentPeriodIndex] ? periods[currentPeriodIndex].key : null;
+    const prevWasCurrent = periods[currentPeriodIndex] ? periods[currentPeriodIndex].current : true;
     periods = computePeriods();
-    if(prevKey){
-      const idx = periods.findIndex(p=>p.key===prevKey);
-      currentPeriodIndex = idx>=0 ? idx : periods.length-1;
-    } else {
-      currentPeriodIndex = periods.length-1;
-    }
+    const idx = prevKey ? periods.findIndex(p=>p.key===prevKey) : -1;
+    // Si estaban viendo el mes actual y cambió el mes (por ejemplo, la app quedó abierta de noche), salta al nuevo mes
+    currentPeriodIndex = (idx>=0 && !(prevWasCurrent && !periods[idx].current)) ? idx : todayPeriodIndex();
   }
   function periodIndexForDate(dateStr){
-    for(let i=periods.length-1;i>=0;i--){
-      const p = periods[i];
-      if(dateStr >= p.rangeStart && (p.end===null || dateStr <= p.end)) return i;
-    }
-    return 0;
+    const i = periods.findIndex(p=> dateStr >= p.rangeStart && dateStr <= p.end);
+    return i >= 0 ? i : todayPeriodIndex();
   }
   function periodRangeLabel(period){
-    const startFmt = shortDate(period.start);
-    const endFmt = period.end ? shortDate(period.end) : 'hoy';
-    return startFmt + ' – ' + endFmt;
+    return shortDate(period.start) + ' – ' + (period.current ? 'hoy' : shortDate(period.end));
   }
 
   // ---------- Navigation ----------
@@ -1115,21 +1376,22 @@
     if(!entry.date || entry.amount<=0) return;
     btn.disabled = true;
     try{
-      if(!(await save(db.from('incomes').insert(entry), 'el ingreso'))) return;
+      const r = await insertOrQueue('incomes', entry, 'el ingreso');
+      if(r==='failed') return;
       document.getElementById('incAmount').value='';
       document.getElementById('incDesc').value='';
-      await afterMutation(entry.date);
+      if(r==='queued') localRefresh(entry.date); else await afterMutation(entry.date);
     } finally { btn.disabled = false; }
   });
 
   document.getElementById('copyLastMonthBtn').addEventListener('click', async ()=>{
     if(currentPeriodIndex<=0){ alert('No hay un periodo anterior registrado.'); return; }
     const prevPeriod = periods[currentPeriodIndex-1];
-    const fixedPrev = cache.incomes.filter(i=> i.type==='fijo' && i.date>=prevPeriod.rangeStart && (prevPeriod.end===null || i.date<=prevPeriod.end));
+    const fixedPrev = cache.incomes.filter(i=> i.type==='fijo' && i.date>=prevPeriod.rangeStart && i.date<=prevPeriod.end);
     if(fixedPrev.length===0){ alert('No hay ingresos fijos registrados en el periodo anterior.'); return; }
     const newDate = periods[currentPeriodIndex].start;
     const rows = fixedPrev.map(i=>({ id: uid(), date:newDate, type:'fijo', amount:i.amount, person:i.person, description:i.desc }));
-    await db.from('incomes').insert(rows);
+    if(!(await save(()=>db.from('incomes').insert(rows), 'los ingresos'))) return;
     await afterMutation(newDate);
     alert('Se copiaron ' + fixedPrev.length + ' ingreso(s) fijo(s) al periodo actual (fecha ' + newDate + ').');
   });
@@ -1149,10 +1411,11 @@
     if(!entry.date || !entry.name || entry.amount<=0) return;
     btn.disabled = true;
     try{
-      if(!(await save(db.from('expenses').insert(entry), 'el gasto'))) return;
+      const r = await insertOrQueue('expenses', entry, 'el gasto');
+      if(r==='failed') return;
       document.getElementById('expName').value='';
       document.getElementById('expAmount').value='';
-      await afterMutation(entry.date);
+      if(r==='queued') localRefresh(entry.date); else await afterMutation(entry.date);
     } finally { btn.disabled = false; }
   });
 
@@ -1161,8 +1424,8 @@
   });
 
   // ---------- Computations ----------
-  function periodIncomes(period){ return cache.incomes.filter(i=> i.date>=period.rangeStart && (period.end===null || i.date<=period.end)); }
-  function periodExpenses(period){ return cache.expenses.filter(e=> e.date>=period.rangeStart && (period.end===null || e.date<=period.end)); }
+  function periodIncomes(period){ return cache.incomes.filter(i=> i.date>=period.rangeStart && i.date<=period.end); }
+  function periodExpenses(period){ return cache.expenses.filter(e=> e.date>=period.rangeStart && e.date<=period.end); }
 
   function computePeriod(period){
     const incs = periodIncomes(period);
@@ -1331,7 +1594,7 @@
     wrap.innerHTML = `<table class="mobile-cards"><thead><tr><th>Fecha</th><th>Tipo</th><th>Descripción</th><th>Quién</th><th>Monto</th><th></th></tr></thead><tbody>
       ${rows.map(r=>`<tr>
         <td data-label="Fecha">${r.date}</td>
-        <td data-label="Tipo"><span class="tag ${r.type}">${typeLabel[r.type]}</span></td>
+        <td data-label="Tipo"><span class="tag ${r.type}">${typeLabel[r.type]}</span>${r.id.startsWith('reci_')?' <span class="tag muted">Recurrente</span>':''}${r.pending?' <span class="tag pending">Pendiente de enviar</span>':''}</td>
         <td data-label="Descripción">${esc(r.desc)||'-'}</td>
         <td data-label="Quién">${r.person}</td>
         <td data-label="Monto" class="amount pos">${fmt(r.amount)}</td>
@@ -1340,8 +1603,7 @@
     </tbody></table>`;
     wrap.querySelectorAll('.del-btn').forEach(b=>{
       b.addEventListener('click', async ()=>{
-        await db.from('incomes').delete().eq('id', b.dataset.id);
-        await afterMutation();
+        await deleteRow('incomes', b.dataset.id, 'el ingreso');
       });
     });
   }
@@ -1366,15 +1628,14 @@
         <td data-label="Gasto">${esc(r.name)}</td>
         <td data-label="Categoría">${catPill(r.category)}</td>
         <td data-label="Pagó">${r.person}</td>
-        <td data-label="Método"><span class="tag ${r.method}">${methodLabel[r.method]||esc(r.method)}</span>${r.id.startsWith('rec_')?' <span class="tag muted">Recurrente</span>':''}</td>
+        <td data-label="Método"><span class="tag ${r.method}">${methodLabel[r.method]||esc(r.method)}</span>${r.id.startsWith('rec_')?' <span class="tag muted">Recurrente</span>':''}${r.pending?' <span class="tag pending">Pendiente de enviar</span>':''}</td>
         <td data-label="Monto" class="amount neg">-${fmt(r.amount)}</td>
         <td><button class="del-btn" data-id="${r.id}">✕</button></td>
       </tr>`).join('')}
     </tbody></table>`;
     wrap.querySelectorAll('.del-btn').forEach(b=>{
       b.addEventListener('click', async ()=>{
-        await db.from('expenses').delete().eq('id', b.dataset.id);
-        await afterMutation();
+        await deleteRow('expenses', b.dataset.id, 'el gasto');
       });
     });
   }
@@ -1421,6 +1682,44 @@
     document.getElementById('repAllBody').innerHTML = allMoves.length ? allMoves.map(m=>
       `<tr><td data-label="Fecha">${m.date}</td><td data-label="Tipo">${m.tipo}</td><td data-label="Detalle">${m.detalle}</td><td data-label="Categoría">${m.cat}</td><td data-label="Quién">${m.quien}</td><td data-label="Monto" class="amount ${m.sign>0?'pos':'neg'}">${m.sign>0?'':'-'}${fmt(m.monto)}</td></tr>`
     ).join('') : '<tr><td colspan="6" class="empty">Sin movimientos en este periodo.</td></tr>';
+    renderSavings();
+  }
+
+  // Historial de sobrantes: se calcula de los movimientos, así que si corrigen un gasto viejo el historial se actualiza solo
+  function savingsLog(){
+    return periods.filter(p=>p.closed).map(p=>{
+      const c = computePeriod(p);
+      const inc = c.generalInc + c.banorteInc;
+      return { label:p.label, key:p.key, inc, exp:c.totalExp, gen:c.generalAvail, ban:c.banorteAvail, total:c.totalAvail, pct: inc ? c.totalAvail/inc*100 : null, noInc: inc===0 };
+    }).reverse();
+  }
+  function renderSavings(){
+    const rows = savingsLog();
+    const body = document.getElementById('savingsBody');
+    const sum = document.getElementById('savingsSummary');
+    if(!rows.length){
+      body.innerHTML = '<tr><td colspan="7" class="empty">Todavía no hay meses cerrados.</td></tr>';
+      sum.innerHTML = '';
+      return;
+    }
+    const cls = (v)=> v<0 ? 'neg' : 'pos';
+    body.innerHTML = rows.map(r=>`<tr>
+      <td data-label="Mes"><strong>${r.label.charAt(0).toUpperCase()+r.label.slice(1)}</strong>${r.noInc?' <span class="tag red">Sin ingresos registrados</span>':''}</td>
+      <td data-label="Ingresos" class="amount">${fmt(r.inc)}</td>
+      <td data-label="Gastos" class="amount">${fmt(r.exp)}</td>
+      <td data-label="Sobrante general" class="amount ${cls(r.gen)}">${fmt(r.gen)}</td>
+      <td data-label="Sobrante Crédito Banorte" class="amount ${cls(r.ban)}">${fmt(r.ban)}</td>
+      <td data-label="Sobrante total" class="amount ${cls(r.total)}"><strong>${fmt(r.total)}</strong></td>
+      <td data-label="% del ingreso">${r.pct===null ? '-' : r.pct.toFixed(1) + '%'}</td>
+    </tr>`).join('');
+    const withInc = rows.filter(r=>!r.noInc);
+    const totInc = withInc.reduce((s,r)=>s+r.inc,0);
+    const totLeft = withInc.reduce((s,r)=>s+r.total,0);
+    const positive = withInc.filter(r=>r.total>0).length;
+    sum.innerHTML = `
+      <div class="report-block"><div class="t">Ahorro promedio</div><div class="v" style="color:${totLeft<0?'var(--red)':'var(--green)'}">${totInc ? (totLeft/totInc*100).toFixed(1) + '%' : '-'}</div></div>
+      <div class="report-block"><div class="t">Sobrante acumulado</div><div class="v" style="color:${totLeft<0?'var(--red)':'var(--green)'}">${fmt(totLeft)}</div></div>
+      <div class="report-block"><div class="t">Meses con sobrante</div><div class="v">${positive} de ${withInc.length}</div></div>`;
   }
 
   document.getElementById('printBtn').addEventListener('click', ()=>{ renderReport(); window.print(); });
@@ -1451,44 +1750,107 @@
   const WEEKDAYS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
 
   // ======================================================================
-  // GASTOS RECURRENTES
+  // RECURRENTES (gastos e ingresos), con reglas tipo Google Calendar
   // ======================================================================
+  // Regla: { unit: 'day'|'week'|'month'|'year', interval: N, weekdays: [0-6] (semanas), monthly: 'day'|'nth'|'lastwd'|'lastday' (meses) }
+  // Termina: end_type 'never' (nunca), 'date' (en una fecha) o 'count' (después de N veces, por ejemplo MSI).
+  const UNIT_LABEL = { day:['día','días'], week:['semana','semanas'], month:['mes','meses'], year:['año','años'] };
+  const WD_SHORT = ['D','L','M','M','J','V','S'];
+  const ORDINAL = ['primer','segundo','tercer','cuarto'];
+  const MONTH_LONG = MONTH_NAMES;
+  const pad2 = (n) => String(n).padStart(2,'0');
+  const ymd = (y,m,d) => y + '-' + pad2(m) + '-' + pad2(d);
+  const parts = (str) => str.split('-').map(Number);
+  const dow = (str) => new Date(str+'T00:00:00Z').getUTCDay();
+  const daysInMonth = (y,m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
   function addMonthsClamped(startStr, months){
-    const [y,m,d] = startStr.split('-').map(Number);
+    const [y,m,d] = parts(startStr);
     const total = (m-1) + months;
     const ty = y + Math.floor(total/12);
     const tm = ((total % 12) + 12) % 12;
-    const dim = new Date(Date.UTC(ty, tm+1, 0)).getUTCDate();
-    return ty + '-' + String(tm+1).padStart(2,'0') + '-' + String(Math.min(d, dim)).padStart(2,'0');
+    return ymd(ty, tm+1, Math.min(d, daysInMonth(ty, tm+1)));
   }
-  // k-ésimo cargo (0 = el primero)
-  function recNthDate(rec, k){
-    const f = FREQ[rec.frequency] || FREQ.mensual;
-    return f.days ? addDays(rec.start_date, f.days*k) : addMonthsClamped(rec.start_date, f.months*k);
+  // Fecha del mes (y, m) según el modo mensual, tomando como referencia la fecha de inicio
+  function monthlyDate(y, m, mode, start){
+    const [, , sd] = parts(start);
+    const swd = dow(start);
+    const dim = daysInMonth(y, m);
+    if(mode === 'lastday') return ymd(y, m, dim);
+    if(mode === 'nth' || mode === 'lastwd'){
+      const firstWd = new Date(Date.UTC(y, m-1, 1)).getUTCDay();
+      const firstMatch = 1 + ((swd - firstWd + 7) % 7);
+      if(mode === 'lastwd'){
+        let d = firstMatch; while(d + 7 <= dim) d += 7;
+        return ymd(y, m, d);
+      }
+      const n = Math.ceil(sd/7);
+      let d = firstMatch + 7*(n-1);
+      if(d > dim) d -= 7;
+      return ymd(y, m, d);
+    }
+    return ymd(y, m, Math.min(sd, dim));
+  }
+  // Todas las fechas de la regla en orden, desde el inicio (sin límite; quien la usa decide cuándo parar)
+  function* ruleDates(rec){
+    const r = rec.rule, start = rec.start_date, N = r.interval;
+    if(!start) return;
+    if(r.unit === 'day'){
+      for(let k=0;;k++) yield addDays(start, k*N);
+    }
+    if(r.unit === 'week'){
+      const weekStart = addDays(start, -dow(start));
+      const wds = r.weekdays.slice().sort((a,b)=>a-b);
+      for(let w=0;;w+=N){
+        for(const wd of wds){
+          const d = addDays(weekStart, w*7 + wd);
+          if(d >= start) yield d;
+        }
+      }
+    }
+    if(r.unit === 'month'){
+      const [y,m] = parts(start);
+      for(let k=0;;k++){
+        const total = (m-1) + k*N;
+        const d = monthlyDate(y + Math.floor(total/12), (total%12)+1, r.monthly, start);
+        if(d >= start) yield d;
+      }
+    }
+    if(r.unit === 'year'){
+      for(let k=0;;k++) yield addMonthsClamped(start, 12*N*k);
+    }
   }
   // Cargos entre dos fechas (inclusive), con su número de pago
   function recOccurrences(rec, from, to){
     const out = [];
-    if(!rec.start_date) return out;
-    for(let k=0; k<3000; k++){
-      const n = k+1;
+    let n = 0;
+    for(const d of ruleDates(rec)){
+      n++;
+      if(n > 5000) break;
       if(rec.end_type==='count' && rec.total_payments && n > rec.total_payments) break;
-      const d = recNthDate(rec, k);
       if(rec.end_type==='date' && rec.end_date && d > rec.end_date) break;
       if(d > to) break;
       if(d >= from) out.push({ date:d, n });
     }
     return out;
   }
+  function recNthDate(rec, k){
+    let i = 0;
+    for(const d of ruleDates(rec)){ if(i===k) return d; if(++i > 5000) break; }
+    return null;
+  }
   function recLastDate(rec){
     if(rec.end_type==='count' && rec.total_payments) return recNthDate(rec, rec.total_payments-1);
-    if(rec.end_type==='date' && rec.end_date) return rec.end_date;
+    if(rec.end_type==='date' && rec.end_date){
+      const occ = recOccurrences(rec, rec.start_date, rec.end_date);
+      return occ.length ? occ[occ.length-1].date : rec.end_date;
+    }
     return null;
   }
   function recNextDate(rec){
     const today = todayStr();
     const from = (rec.generated_through && rec.generated_through >= today) ? addDays(today,1) : today;
-    const occ = recOccurrences(rec, from, addDays(from, 400));
+    const occ = recOccurrences(rec, from, addDays(from, 800));
     return occ.length ? occ[0] : null;
   }
   function recDisplayName(rec, n){
@@ -1498,189 +1860,309 @@
     const last = recLastDate(rec);
     return !!last && last < todayStr();
   }
+  function rulePerMonth(r){
+    if(r.unit==='day') return 30.4375 / r.interval;
+    if(r.unit==='week') return r.weekdays.length * 52.1786 / 12 / r.interval;
+    if(r.unit==='month') return 1 / r.interval;
+    return 1 / (12 * r.interval);
+  }
+  function joinEs(list){
+    return list.length <= 1 ? (list[0]||'') : list.slice(0,-1).join(', ') + ' y ' + list[list.length-1];
+  }
+  function monthlyText(mode, start){
+    const [, , sd] = parts(start);
+    const wd = WEEKDAYS[dow(start)];
+    if(mode==='lastday') return 'el último día del mes';
+    if(mode==='lastwd') return 'el último ' + wd;
+    if(mode==='nth'){ const n = Math.ceil(sd/7); return n>4 ? 'el último ' + wd : 'el ' + ORDINAL[n-1] + ' ' + wd; }
+    return 'el día ' + sd + (sd > 28 ? ' (o el último día en meses más cortos)' : '');
+  }
+  // Texto en palabras, como lo muestra Google Calendar
+  function ruleText(rec){
+    const r = rec.rule, N = r.interval, start = rec.start_date;
+    if(!start) return '';
+    let t;
+    if(r.unit==='day') t = N===1 ? 'Todos los días' : 'Cada ' + N + ' días';
+    if(r.unit==='week') t = (N===1 ? 'Cada semana' : 'Cada ' + N + ' semanas') + ' el ' + joinEs(r.weekdays.slice().sort((a,b)=>a-b).map(i=>WEEKDAYS[i]));
+    if(r.unit==='month') t = (N===1 ? 'Cada mes' : 'Cada ' + N + ' meses') + ', ' + monthlyText(r.monthly, start);
+    if(r.unit==='year'){ const [, m, d] = parts(start); t = (N===1 ? 'Cada año' : 'Cada ' + N + ' años') + ' el ' + d + ' de ' + MONTH_LONG[m-1]; }
+    return t;
+  }
+  function endText(rec){
+    if(rec.end_type==='date' && rec.end_date) return 'hasta el ' + longDate(rec.end_date);
+    if(rec.end_type==='count' && rec.total_payments) return rec.total_payments + (rec.total_payments===1 ? ' vez' : ' veces');
+    return 'sin fecha de término';
+  }
 
-  // Registra como gasto cada cargo que ya venció. Usa un id fijo por cargo, así que aunque los dos
-  // abran la app al mismo tiempo no se duplica. Un gasto generado que se borre no se vuelve a crear.
-  let generatingRec = false;
-  async function generateRecurring(){
-    if(generatingRec || !cache.tablesOk.recurring) return false;
-    generatingRec = true;
+  // Configuración de cada tipo de recurrente
+  const REC_KINDS = {
+    gasto: {
+      table:'recurring_expenses', target:'expenses', idPrefix:'rec_', cacheKey:'recurring', okKey:'recurring',
+      ids:{ notice:'recSetupNotice', form:'recForm', upcoming:'recUpcoming', list:'recList', monthly:'recMonthlyTotal' },
+      noun:'gasto recurrente', what:'el gasto recurrente', event:'cargo', events:'cargos', movement:'gastos',
+      toRow:(rec, o)=>({ id:'rec_' + rec.id + '_' + o.date, date:o.date, name:recDisplayName(rec, o.n), category:rec.category, amount:rec.amount, person:rec.person, method:rec.method }),
+      tags:(r)=>`<span class="tag ${r.method}">${METHOD_LABEL[r.method]||esc(r.method)}</span>${catPill(r.category)}`,
+      upTag:(r)=>`<span class="tag ${r.method}" style="margin-left:4px;">${METHOD_LABEL[r.method]||''}</span>`
+    },
+    ingreso: {
+      table:'recurring_incomes', target:'incomes', idPrefix:'reci_', cacheKey:'recurringInc', okKey:'recurringInc',
+      ids:{ notice:'recIncSetupNotice', form:'recIncForm', upcoming:'recIncUpcoming', list:'recIncList', monthly:'recIncMonthlyTotal' },
+      noun:'ingreso recurrente', what:'el ingreso recurrente', event:'ingreso', events:'ingresos', movement:'ingresos',
+      toRow:(rec, o)=>({ id:'reci_' + rec.id + '_' + o.date, date:o.date, type:rec.type, amount:rec.amount, person:rec.person, description:recDisplayName(rec, o.n) }),
+      tags:(r)=>`<span class="tag ${r.type}">${INCOME_TYPE_LABEL[r.type]||esc(r.type)}</span>`,
+      upTag:(r)=>`<span class="tag ${r.type}" style="margin-left:4px;">${INCOME_TYPE_LABEL[r.type]||''}</span>`
+    }
+  };
+  const kindReady = (K) => cache.tablesOk[K.okKey] && (K.table!=='recurring_expenses' || cache.tablesOk.ruleCol);
+
+  // Registra cada cargo o ingreso que ya venció. Usa un id fijo por fecha, así que aunque los dos
+  // abran la app al mismo tiempo no se duplica. Uno generado que se borre no se vuelve a crear.
+  const generating = {};
+  async function generateKind(kindKey){
+    const K = REC_KINDS[kindKey];
+    if(generating[kindKey] || !cache.tablesOk[K.okKey]) return false;
+    generating[kindKey] = true;
     let inserted = false;
     try{
       const today = todayStr();
-      for(const rec of cache.recurring){
+      for(const rec of cache[K.cacheKey]){
         if(!rec.active) continue;
         if(rec.generated_through && rec.generated_through >= today) continue;
         const from = rec.generated_through ? addDays(rec.generated_through, 1) : rec.start_date;
         const occ = recOccurrences(rec, from, today);
         if(occ.length){
-          const rows = occ.map(o=>({
-            id: 'rec_' + rec.id + '_' + o.date, date:o.date, name:recDisplayName(rec, o.n),
-            category:rec.category, amount:rec.amount, person:rec.person, method:rec.method
-          }));
-          const { error } = await db.from('expenses').upsert(rows, { onConflict:'id', ignoreDuplicates:true });
-          if(error){ console.error('Recurrente', rec.name, error); continue; }
+          const rows = occ.map(o=>K.toRow(rec, o));
+          const res = await run(()=>db.from(K.target).upsert(rows, { onConflict:'id', ignoreDuplicates:true }));
+          if(res.error){ console.error('Recurrente', rec.name, res.error); continue; }
           inserted = true;
         }
-        const { error: e2 } = await db.from('recurring_expenses').update({ generated_through: today }).eq('id', rec.id);
-        if(!e2) rec.generated_through = today;
+        const res2 = await run(()=>db.from(K.table).update({ generated_through: today }).eq('id', rec.id));
+        if(!res2.error) rec.generated_through = today;
       }
-    } finally { generatingRec = false; }
+    } finally { generating[kindKey] = false; }
     return inserted;
   }
+  async function generateAllRecurring(){
+    const a = await generateKind('gasto');
+    const b = await generateKind('ingreso');
+    return a || b;
+  }
 
-  function recFormFields(p, rec){
+  function recFormFields(kindKey, p, rec){
     rec = rec || {};
+    const K = REC_KINDS[kindKey];
+    const r = rec.rule || { unit:'month', interval:1, weekdays:[], monthly:'day' };
     const endType = rec.end_type || 'never';
     const chk = (v) => endType===v ? 'checked' : '';
-    return `
+    const specific = kindKey==='gasto' ? `
       <div class="full"><label>Nombre</label><input type="text" name="name" required placeholder="Ej. Renta, Netflix, Laptop a MSI" value="${esc(rec.name||'')}"></div>
       <div><label>Monto por cargo (MXN)</label><input type="number" step="0.01" min="0" name="amount" required placeholder="0.00" value="${rec.amount!=null?rec.amount:''}"></div>
       <div><label>Categoría</label><select name="category">${categoryOptions()}</select></div>
       <div><label>Quién paga</label><select name="person">${personOptions()}</select></div>
-      <div><label>Método de pago</label><select name="method">${methodOptions(false)}</select></div>
-      <div><label>Frecuencia</label><select name="frequency">${FREQS.map(f=>`<option value="${f.key}">${f.label}</option>`).join('')}</select></div>
-      <div><label>Primer cargo</label><input type="date" name="start_date" required value="${rec.start_date||todayStr()}"><div class="help" data-role="dayhint"></div></div>
-      <div class="full"><label>¿Cuándo termina?</label>
-        <div class="radio-row">
-          <label class="opt"><input type="radio" name="end_type_${p}" value="never" ${chk('never')}>Sin fin</label>
-          <label class="opt"><input type="radio" name="end_type_${p}" value="count" ${chk('count')}>Número de pagos (MSI)</label>
-          <label class="opt"><input type="radio" name="end_type_${p}" value="date" ${chk('date')}>En una fecha</label>
+      <div><label>Método de pago</label><select name="method">${methodOptions(false)}</select></div>` : `
+      <div class="full"><label>Descripción</label><input type="text" name="name" required placeholder="Ej. Sueldo Alexis, recarga Crédito Banorte" value="${esc(rec.name||'')}"></div>
+      <div><label>Monto (MXN)</label><input type="number" step="0.01" min="0" name="amount" required placeholder="0.00" value="${rec.amount!=null?rec.amount:''}"></div>
+      <div><label>Tipo</label><select name="type"><option value="fijo">Fijo</option><option value="variable">Variable</option><option value="banorte">Crédito Banorte</option></select></div>
+      <div><label>Quién lo recibe</label><select name="person">${personOptions()}</select></div>`;
+    return `${specific}
+      <div><label>Empieza</label><input type="date" name="start_date" required value="${rec.start_date||todayStr()}"></div>
+      <div class="full"><label>Se repite cada</label>
+        <div class="repeat-row">
+          <input type="number" name="interval" min="1" step="1" value="${r.interval||1}" aria-label="Cada cuántos">
+          <select name="unit" aria-label="Unidad">
+            <option value="day">días</option><option value="week">semanas</option><option value="month">meses</option><option value="year">años</option>
+          </select>
         </div>
       </div>
-      <div class="full" data-role="end-count"><label>Total de pagos</label><input type="number" min="1" step="1" name="total_payments" placeholder="Ej. 12" value="${rec.total_payments||''}"><div class="help" data-role="msihint"></div></div>
-      <div class="full" data-role="end-date"><label>Último cargo</label><input type="date" name="end_date" value="${rec.end_date||''}"></div>
-      ${p==='n' ? `<div class="full"><label class="check-row" style="text-transform:none;font-size:13px;color:var(--ink);font-weight:600;letter-spacing:0;"><input type="checkbox" name="include_past"> Registrar también los cargos anteriores a hoy</label><div class="help">Déjalo apagado si esos gastos ya los capturaron a mano. Así solo se registran los cargos de hoy en adelante.</div></div>` : ''}
+      <div class="full" data-role="weekdays"><label>Se repite el</label>
+        <div class="wd-row">${WD_SHORT.map((l,i)=>`<label title="${WEEKDAYS[i]}"><input type="checkbox" name="wd" value="${i}" ${(r.weekdays||[]).includes(i)?'checked':''}>${l}</label>`).join('')}</div>
+      </div>
+      <div class="full" data-role="monthly"><label>¿Qué día del mes?</label><select name="monthly"></select></div>
+      <div class="full"><label>Termina</label>
+        <div class="end-row">
+          <label class="opt"><input type="radio" name="end_type_${p}_${kindKey}" value="never" ${chk('never')}>Nunca</label><span></span>
+          <label class="opt"><input type="radio" name="end_type_${p}_${kindKey}" value="date" ${chk('date')}>El</label>
+          <input type="date" name="end_date" value="${rec.end_date||''}">
+          <label class="opt"><input type="radio" name="end_type_${p}_${kindKey}" value="count" ${chk('count')}>Después de</label>
+          <div class="repeat-row"><input type="number" min="1" step="1" name="total_payments" placeholder="12" value="${rec.total_payments||''}"><span style="font-size:13px;color:var(--ink-soft);">veces</span></div>
+        </div>
+        <div class="help" data-role="msihint"></div>
+      </div>
+      <div class="full"><div class="rule-summary" data-role="summary"></div></div>
+      ${p==='n' ? `<div class="full"><label class="check-row" style="text-transform:none;font-size:13px;color:var(--ink);font-weight:600;letter-spacing:0;"><input type="checkbox" name="include_past"> Registrar también los ${K.events} anteriores a hoy</label><div class="help">Déjalo apagado si esos ${K.movement} ya los capturaron a mano. Así solo se registran de hoy en adelante.</div></div>` : ''}
       <div class="full">
         <button type="submit" class="btn">${p==='n' ? 'Agregar recurrente' : 'Guardar cambios'}</button>
         ${p==='e' ? '<button type="button" class="btn secondary" data-role="cancel">Cancelar</button>' : ''}
       </div>`;
   }
 
-  function wireRecForm(form, p, rec){
+  function readRule(form){
+    const el = form.elements;
+    const unit = el.unit.value;
+    const sd = el.start_date.value;
+    let weekdays = [...form.querySelectorAll('input[name="wd"]:checked')].map(x=>Number(x.value));
+    if(!weekdays.length && sd) weekdays = [dow(sd)];
+    return { unit, interval: Math.max(1, parseInt(el.interval.value,10) || 1), weekdays, monthly: el.monthly.value || 'day' };
+  }
+  function endTypeOf(form, p, kindKey){
+    const x = form.querySelector(`input[name="end_type_${p}_${kindKey}"]:checked`);
+    return x ? x.value : 'never';
+  }
+
+  function wireRecForm(kindKey, form, p, rec){
     rec = rec || {};
     const el = form.elements;
-    el.category.value = rec.category && cache.categories.includes(rec.category) ? rec.category : cache.categories[0];
+    if(kindKey==='gasto'){
+      el.category.value = rec.category && cache.categories.includes(rec.category) ? rec.category : cache.categories[0];
+      el.method.value = rec.method || 'credito';
+    } else {
+      el.type.value = rec.type || 'fijo';
+      el.type.addEventListener('change', ()=>{ if(el.type.value==='banorte' && !el.amount.value) el.amount.value = cache.banorteLimit || ''; });
+    }
     el.person.value = rec.person || whoSelect.value;
-    el.method.value = rec.method || 'credito';
-    el.frequency.value = rec.frequency || 'mensual';
-    const refresh = ()=>{
-      const endType = form.querySelector(`input[name="end_type_${p}"]:checked`).value;
-      form.querySelector('[data-role="end-count"]').style.display = endType==='count' ? '' : 'none';
-      form.querySelector('[data-role="end-date"]').style.display = endType==='date' ? '' : 'none';
+    el.unit.value = (rec.rule && rec.rule.unit) || 'month';
+    let lastStart = null;
+    const refresh = (ev)=>{
       const sd = el.start_date.value;
-      const f = FREQ[el.frequency.value];
-      let hint = '';
-      if(sd){
-        const d = new Date(sd+'T00:00:00Z');
-        if(f.days) hint = (f.days===7 ? 'Cada ' : 'Cada dos semanas, el ') + WEEKDAYS[d.getUTCDay()] + '.';
-        else {
-          const day = d.getUTCDate();
-          hint = 'El día ' + day + (f.months===1 ? ' de cada mes' : ', ' + f.label.toLowerCase()) + '.';
-          if(day > 28) hint += ' En meses más cortos, el último día del mes.';
+      const unit = el.unit.value;
+      // Opciones del día del mes según la fecha de inicio, como en Google Calendar
+      if(sd && sd !== lastStart){
+        const prev = el.monthly.value || (rec.rule && rec.rule.monthly) || 'day';
+        const [y,m,d] = parts(sd);
+        const opts = [['day', monthlyText('day', sd)], ['nth', monthlyText('nth', sd)]];
+        if(d + 7 > daysInMonth(y,m) && Math.ceil(d/7) <= 4) opts.push(['lastwd', monthlyText('lastwd', sd)]);
+        if(d === daysInMonth(y,m)) opts.push(['lastday', 'el último día del mes']);
+        el.monthly.innerHTML = opts.map(([v,t])=>`<option value="${v}">${t.charAt(0).toUpperCase()+t.slice(1)}</option>`).join('');
+        el.monthly.value = opts.some(o=>o[0]===prev) ? prev : 'day';
+        // Al cambiar la fecha de inicio en semanal, marca ese día si no hay ninguno
+        if(!form.querySelector('input[name="wd"]:checked')){
+          const box = form.querySelector(`input[name="wd"][value="${dow(sd)}"]`); if(box) box.checked = true;
         }
+        lastStart = sd;
       }
-      form.querySelector('[data-role="dayhint"]').textContent = hint;
-      const n = parseInt(el.total_payments.value, 10);
+      form.querySelector('[data-role="weekdays"]').style.display = unit==='week' ? '' : 'none';
+      form.querySelector('[data-role="monthly"]').style.display = unit==='month' ? '' : 'none';
+      const endType = endTypeOf(form, p, kindKey);
+      // Al escribir en la fecha o el número de veces, se selecciona esa opción sola
+      if(ev && ev.target === el.end_date && el.end_date.value) form.querySelector(`input[name="end_type_${p}_${kindKey}"][value="date"]`).checked = true;
+      if(ev && ev.target === el.total_payments && el.total_payments.value) form.querySelector(`input[name="end_type_${p}_${kindKey}"][value="count"]`).checked = true;
+      const et = endTypeOf(form, p, kindKey);
+      const tmp = { rule: readRule(form), start_date: sd, end_type: et, end_date: el.end_date.value, total_payments: parseInt(el.total_payments.value,10) || null };
       const amt = Number(el.amount.value) || 0;
       const msi = form.querySelector('[data-role="msihint"]');
-      if(endType==='count' && n>0 && sd){
-        const last = recNthDate({ start_date:sd, frequency:el.frequency.value }, n-1);
-        msi.textContent = (amt ? 'Total de la compra: ' + fmt(amt*n) + '. ' : '') + 'Último pago: ' + longDate(last) + '.';
-      } else msi.textContent = 'Captura el monto de cada mensualidad, no el total.';
+      if(et==='count' && tmp.total_payments && sd){
+        const last = recNthDate(tmp, tmp.total_payments-1);
+        msi.textContent = (amt && kindKey==='gasto' ? 'Total de la compra: ' + fmt(amt*tmp.total_payments) + '. ' : '') + (last ? 'Último: ' + longDate(last) + '.' : '');
+      } else msi.textContent = kindKey==='gasto' ? 'Para meses sin intereses, elige "Después de" y captura el monto de cada mensualidad.' : '';
+      const first = sd ? recOccurrences(tmp, sd, addDays(sd, 800))[0] : null;
+      form.querySelector('[data-role="summary"]').textContent = sd
+        ? ruleText(tmp) + ', ' + endText(tmp) + '.' + (first ? ' Primer ' + REC_KINDS[kindKey].event + ': ' + longDate(first.date) + '.' : '')
+        : '';
     };
     form.addEventListener('input', refresh);
     form.addEventListener('change', refresh);
     refresh();
   }
 
-  function readRecForm(form, p){
+  function readRecForm(kindKey, form, p){
     const el = form.elements;
-    const end_type = form.querySelector(`input[name="end_type_${p}"]:checked`).value;
+    const K = REC_KINDS[kindKey];
+    const end_type = endTypeOf(form, p, kindKey);
     const obj = {
       name: el.name.value.trim(),
       amount: Number(el.amount.value) || 0,
-      category: el.category.value,
       person: el.person.value,
-      method: el.method.value,
-      frequency: el.frequency.value,
+      rule: readRule(form),
       start_date: el.start_date.value,
       end_type,
       total_payments: end_type==='count' ? (parseInt(el.total_payments.value,10) || null) : null,
       end_date: end_type==='date' ? (el.end_date.value || null) : null
     };
-    if(!obj.name){ alert('Ponle nombre al gasto recurrente.'); return null; }
+    if(kindKey==='gasto'){ obj.category = el.category.value; obj.method = el.method.value; obj.frequency = 'personalizada'; }
+    else obj.type = el.type.value;
+    if(!obj.name){ alert('Ponle nombre al ' + K.noun + '.'); return null; }
     if(obj.amount <= 0){ alert('El monto debe ser mayor a cero.'); return null; }
-    if(!obj.start_date){ alert('Elige la fecha del primer cargo.'); return null; }
-    if(end_type==='count' && !obj.total_payments){ alert('Indica el número total de pagos.'); return null; }
-    if(end_type==='date' && (!obj.end_date || obj.end_date < obj.start_date)){ alert('La fecha del último cargo debe ser igual o posterior al primer cargo.'); return null; }
+    if(!obj.start_date){ alert('Elige la fecha de inicio.'); return null; }
+    if(obj.rule.unit==='week' && !obj.rule.weekdays.length){ alert('Elige al menos un día de la semana.'); return null; }
+    if(end_type==='count' && !obj.total_payments){ alert('Indica cuántas veces se repite.'); return null; }
+    if(end_type==='date' && (!obj.end_date || obj.end_date < obj.start_date)){ alert('La fecha de término debe ser igual o posterior a la de inicio.'); return null; }
     return obj;
   }
 
-  const recForm = document.getElementById('recForm');
-  function buildNewRecForm(){
-    recForm.innerHTML = recFormFields('n');
-    wireRecForm(recForm, 'n');
+  function buildNewRecForm(kindKey){
+    const form = document.getElementById(REC_KINDS[kindKey].ids.form);
+    form.innerHTML = recFormFields(kindKey, 'n');
+    wireRecForm(kindKey, form, 'n');
   }
-  recForm.addEventListener('submit', async (e)=>{
-    e.preventDefault();
-    if(!cache.tablesOk.recurring){ alert('Falta correr el SQL de configuración en Supabase para guardar recurrentes.'); return; }
-    const obj = readRecForm(recForm, 'n');
-    if(!obj) return;
-    const includePast = recForm.elements.include_past.checked;
-    const row = Object.assign({ id: uid(), active:true, generated_through: includePast ? null : addDays(todayStr(), -1) }, obj);
-    const btn = recForm.querySelector('button[type=submit]');
-    btn.disabled = true;
-    try{
-      if(!(await save(db.from('recurring_expenses').insert(row), 'el gasto recurrente'))) return;
-      await fetchAll();
-      await generateRecurring();
-      buildNewRecForm();
-      await afterMutation();
-    } finally { btn.disabled = false; }
+  Object.keys(REC_KINDS).forEach(kindKey=>{
+    const K = REC_KINDS[kindKey];
+    const form = document.getElementById(K.ids.form);
+    form.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      if(!kindReady(K)){ alert('Falta correr el SQL de configuración en Supabase para guardar ' + K.events + ' recurrentes.'); return; }
+      const obj = readRecForm(kindKey, form, 'n');
+      if(!obj) return;
+      const includePast = form.elements.include_past.checked;
+      const row = Object.assign({ id: uid(), active:true, generated_through: includePast ? null : addDays(todayStr(), -1) }, obj);
+      const btn = form.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try{
+        if(!(await save(()=>db.from(K.table).insert(row), K.what))) return;
+        await fetchAll();
+        await generateKind(kindKey);
+        buildNewRecForm(kindKey);
+        await afterMutation();
+        toast(K.noun.charAt(0).toUpperCase() + K.noun.slice(1) + ' guardado.');
+      } finally { btn.disabled = false; }
+    });
   });
 
-  function openEditRec(rec){
-    openModal('Editar recurrente', `<form class="entry-form" id="recEditForm">${recFormFields('e', rec)}</form>
-      <p class="help">Los cambios aplican a los cargos que se registren de aquí en adelante. Los gastos ya registrados no cambian.</p>`, (body)=>{
+  function openEditRec(kindKey, rec){
+    const K = REC_KINDS[kindKey];
+    openModal('Editar ' + K.noun, `<form class="entry-form" id="recEditForm">${recFormFields(kindKey, 'e', rec)}</form>
+      <p class="help">Los cambios aplican a lo que se registre de aquí en adelante. Lo que ya se registró no cambia.</p>`, (body)=>{
       const f = body.querySelector('#recEditForm');
-      wireRecForm(f, 'e', rec);
+      wireRecForm(kindKey, f, 'e', rec);
       f.querySelector('[data-role="cancel"]').addEventListener('click', closeModal);
       f.addEventListener('submit', async (e)=>{
         e.preventDefault();
-        const obj = readRecForm(f, 'e');
+        const obj = readRecForm(kindKey, f, 'e');
         if(!obj) return;
-        if(!(await save(db.from('recurring_expenses').update(obj).eq('id', rec.id), 'el gasto recurrente'))) return;
+        // Si se cambia la fecha de inicio, no se vuelve a registrar lo que ya pasó
+        if(obj.start_date !== rec.start_date && (!rec.generated_through || rec.generated_through < addDays(todayStr(), -1))) obj.generated_through = addDays(todayStr(), -1);
+        if(!(await save(()=>db.from(K.table).update(obj).eq('id', rec.id), K.what))) return;
         closeModal();
         await fetchAll();
-        await generateRecurring();
+        await generateKind(kindKey);
         await afterMutation();
       });
     });
   }
 
-  function renderRecurring(){
-    const notice = document.getElementById('recSetupNotice');
-    if(!cache.tablesOk.recurring){
+  function renderRecurringKind(kindKey){
+    const K = REC_KINDS[kindKey];
+    const ids = K.ids;
+    const notice = document.getElementById(ids.notice);
+    if(!kindReady(K)){
       notice.style.display = 'block';
-      notice.innerHTML = '<strong>Falta un paso único de configuración.</strong> Para guardar gastos recurrentes hay que crear su tabla en Supabase: abre Supabase, entra a SQL Editor, pega el contenido del archivo <code>supabase-setup.sql</code> y dale Run. Después recarga esta página.';
+      notice.innerHTML = '<strong>Falta un paso único de configuración.</strong> Para guardar ' + K.events + ' recurrentes con las opciones nuevas hay que actualizar Supabase: abre Supabase, entra a SQL Editor, pega el contenido del archivo <code>supabase-setup-v3.sql</code> y dale Run. Después recarga esta página.';
     } else notice.style.display = 'none';
 
     const today = todayStr();
-    const list = document.getElementById('recList');
-    const recs = cache.recurring.slice().sort((a,b)=>{
+    const all = cache[K.cacheKey];
+    const list = document.getElementById(ids.list);
+    const recs = all.slice().sort((a,b)=>{
       const sa = a.active && !recIsFinished(a) ? 0 : 1, sb = b.active && !recIsFinished(b) ? 0 : 1;
       if(sa !== sb) return sa - sb;
       const na = recNextDate(a), nb = recNextDate(b);
       return (na ? na.date : '9999').localeCompare(nb ? nb.date : '9999');
     });
 
-    const monthly = cache.recurring.filter(r=>r.active && !recIsFinished(r))
-      .reduce((s,r)=>s + r.amount * (FREQ[r.frequency] ? FREQ[r.frequency].perMonth : 1), 0);
-    document.getElementById('recMonthlyTotal').textContent = cache.recurring.length ? 'Equivalente mensual activo: ' + fmt(monthly) : '';
+    const monthly = all.filter(r=>r.active && !recIsFinished(r)).reduce((s,r)=>s + r.amount * rulePerMonth(r.rule), 0);
+    document.getElementById(ids.monthly).textContent = all.length ? 'Equivalente mensual activo: ' + fmt(monthly) : '';
 
     if(recs.length === 0){
-      list.innerHTML = '<div class="empty">Aún no hay gastos recurrentes.</div>';
+      list.innerHTML = '<div class="empty">Aún no hay ' + K.events + ' recurrentes.</div>';
     } else {
       list.innerHTML = recs.map(r=>{
         const finished = recIsFinished(r);
@@ -1688,25 +2170,22 @@
         let status;
         if(finished) status = '<span class="tag muted">Terminado</span>';
         else if(!r.active) status = '<span class="tag red">En pausa</span>';
-        else status = next ? 'Siguiente cargo: <strong>' + longDate(next.date) + '</strong>' : '';
-        let endInfo = 'Sin fecha de término';
+        else status = next ? 'Siguiente ' + K.event + ': <strong>' + longDate(next.date) + '</strong>' : '';
+        let endInfo = endText(r).charAt(0).toUpperCase() + endText(r).slice(1);
         let progress = '';
-        if(r.end_type==='date') endInfo = 'Último cargo: ' + longDate(r.end_date);
         if(r.end_type==='count' && r.total_payments){
           const done = recOccurrences(r, r.start_date, today).length;
-          endInfo = 'Pago ' + done + ' de ' + r.total_payments + ' · termina ' + longDate(recLastDate(r));
+          endInfo = (kindKey==='gasto' ? 'Pago ' : 'Vez ') + done + ' de ' + r.total_payments + ' · termina ' + longDate(recLastDate(r));
           progress = `<div class="progress"><span style="width:${Math.min(100, Math.round(done/r.total_payments*100))}%"></span></div>`;
         }
-        const freq = FREQ[r.frequency] ? FREQ[r.frequency].label : r.frequency;
         return `<div class="item-card${(!r.active||finished)?' paused':''}">
           <div class="item-head">
             <div class="item-title">${esc(r.name)}</div>
             <div class="item-amount">${fmt(r.amount)}</div>
           </div>
+          <div class="item-sub" style="margin-top:4px;">${ruleText(r)}</div>
           <div class="item-meta">
-            <span class="tag muted">${freq}</span>
-            <span class="tag ${r.method}">${METHOD_LABEL[r.method]||esc(r.method)}</span>
-            ${catPill(r.category)}
+            ${K.tags(r)}
             <span class="tag muted">${esc(r.person)}</span>
           </div>
           <div class="item-sub">${status}${status?'<br>':''}${endInfo}</div>
@@ -1720,18 +2199,18 @@
       }).join('');
       list.querySelectorAll('button[data-act]').forEach(b=>{
         b.addEventListener('click', async ()=>{
-          const rec = cache.recurring.find(r=>r.id===b.dataset.id);
+          const rec = cache[K.cacheKey].find(r=>r.id===b.dataset.id);
           if(!rec) return;
-          if(b.dataset.act==='edit') return openEditRec(rec);
+          if(b.dataset.act==='edit') return openEditRec(kindKey, rec);
           if(b.dataset.act==='toggle'){
-            // Al reanudar no se registran los cargos que cayeron mientras estuvo en pausa
+            // Al reanudar no se registra lo que cayó mientras estuvo en pausa
             const patch = rec.active ? { active:false } : { active:true, generated_through: addDays(todayStr(), -1) };
-            if(!(await save(db.from('recurring_expenses').update(patch).eq('id', rec.id), 'el gasto recurrente'))) return;
-            await fetchAll(); await generateRecurring(); await afterMutation();
+            if(!(await save(()=>db.from(K.table).update(patch).eq('id', rec.id), K.what))) return;
+            await fetchAll(); await generateKind(kindKey); await afterMutation();
           }
           if(b.dataset.act==='del'){
-            if(!confirm('¿Eliminar "' + rec.name + '"? Ya no se registrarán nuevos cargos. Los gastos que ya se registraron se quedan.')) return;
-            if(!(await save(db.from('recurring_expenses').delete().eq('id', rec.id), 'el gasto recurrente'))) return;
+            if(!confirm('¿Eliminar "' + rec.name + '"? Ya no se registrará de nuevo. Lo que ya se registró se queda.')) return;
+            if(!(await save(()=>db.from(K.table).delete().eq('id', rec.id), K.what))) return;
             await afterMutation();
           }
         });
@@ -1741,30 +2220,30 @@
     // Próximos 30 días
     const horizon = addDays(today, 30);
     const upcoming = [];
-    cache.recurring.filter(r=>r.active).forEach(r=>{
+    all.filter(r=>r.active).forEach(r=>{
       const from = (r.generated_through && r.generated_through >= today) ? addDays(today,1) : today;
-      recOccurrences(r, from, horizon).forEach(o=> upcoming.push({ date:o.date, name:recDisplayName(r,o.n), amount:r.amount, method:r.method }));
+      recOccurrences(r, from, horizon).forEach(o=> upcoming.push({ date:o.date, name:recDisplayName(r,o.n), amount:r.amount, rec:r }));
     });
     upcoming.sort((a,b)=>a.date.localeCompare(b.date));
-    const upWrap = document.getElementById('recUpcoming');
+    const upWrap = document.getElementById(ids.upcoming);
     if(upcoming.length===0){
-      upWrap.innerHTML = '<div class="empty">Sin cargos en los próximos 30 días.</div>';
+      upWrap.innerHTML = '<div class="empty">Nada en los próximos 30 días.</div>';
     } else {
       const total = upcoming.reduce((s,u)=>s+u.amount,0);
       upWrap.innerHTML = '<div class="legend-list" style="margin-top:0;">' + upcoming.slice(0,20).map(u=>
-        `<div class="legend-row"><span>${shortDate(u.date)} · ${esc(u.name)} <span class="tag ${u.method}" style="margin-left:4px;">${METHOD_LABEL[u.method]||''}</span></span><span class="amount">${fmt(u.amount)}</span></div>`
+        `<div class="legend-row"><span>${shortDate(u.date)} · ${esc(u.name)} ${K.upTag(u.rec)}</span><span class="amount">${fmt(u.amount)}</span></div>`
       ).join('') + `<div class="legend-row" style="border-bottom:none;font-weight:800;"><span>Total 30 días</span><span>${fmt(total)}</span></div></div>`;
     }
 
-    // Mantener la lista de categorías del formulario al día
-    const recCat = recForm.elements.category;
-    if(recCat){
-      const prev = recCat.value;
-      recCat.innerHTML = categoryOptions();
-      recCat.value = cache.categories.includes(prev) ? prev : cache.categories[0];
+    const form = document.getElementById(ids.form);
+    if(kindKey==='gasto' && form.elements.category){
+      const prev = form.elements.category.value;
+      form.elements.category.innerHTML = categoryOptions();
+      form.elements.category.value = cache.categories.includes(prev) ? prev : cache.categories[0];
     }
-    recForm.querySelectorAll('input, select, button').forEach(x=>{ x.disabled = !cache.tablesOk.recurring; });
+    form.querySelectorAll('input, select, button').forEach(x=>{ x.disabled = !kindReady(K); });
   }
+  function renderRecurring(){ renderRecurringKind('gasto'); renderRecurringKind('ingreso'); }
 
   // ======================================================================
   // INVERSIONES
@@ -2149,6 +2628,7 @@
       incomes: cache.incomes,
       expenses: cache.expenses,
       recurring: cache.recurring,
+      recurringIncomes: cache.recurringInc,
       investments: cache.investments,
       investmentMoves: cache.invMoves,
       invSettings: cache.invSettings
@@ -2183,7 +2663,10 @@
           await db.from('app_settings').update({ categories: merged }).eq('id',1);
         }
         if((imported.recurring||[]).length && cache.tablesOk.recurring){
-          await db.from('recurring_expenses').upsert(imported.recurring, { onConflict:'id' });
+          await db.from('recurring_expenses').upsert(imported.recurring.map(({type, ...r})=>r), { onConflict:'id' });
+        }
+        if((imported.recurringIncomes||[]).length && cache.tablesOk.recurringInc){
+          await db.from('recurring_incomes').upsert(imported.recurringIncomes.map(({category, method, frequency, ...r})=>r), { onConflict:'id' });
         }
         if((imported.investments||[]).length && cache.tablesOk.investments){
           await db.from('investments').upsert(imported.investments, { onConflict:'id' });
@@ -2213,9 +2696,16 @@
   // ---------- Init + realtime subscription ----------
   (async function init(){
     buildNewInvForm();
-    await fetchAll();
-    buildNewRecForm();
-    if(await generateRecurring()) await fetchAll();
+    document.getElementById('syncStatus').addEventListener('click', ()=>{ if(!online) reconnect(); });
+    const ok = await fetchAll();
+    if(!ok){
+      // Sin conexión al abrir: muestra la última copia de este celular y sigue intentando
+      if(loadSnapshot()) toast('Sin conexión. Te muestro los últimos datos guardados en este celular; lo que captures se enviará al reconectar.', 7000);
+      scheduleReconnect();
+    }
+    buildNewRecForm('gasto');
+    buildNewRecForm('ingreso');
+    if(ok && await generateAllRecurring()) await fetchAll();
     refreshPeriods();
     renderAll();
 
@@ -2223,18 +2713,19 @@
       .on('postgres_changes', { event:'*', schema:'public', table:'incomes' }, ()=>afterMutation())
       .on('postgres_changes', { event:'*', schema:'public', table:'expenses' }, ()=>afterMutation())
       .on('postgres_changes', { event:'*', schema:'public', table:'app_settings' }, ()=>afterMutation());
-    // Solo se escuchan las tablas nuevas si ya existen, para no romper la sincronización de las demás
+    // Solo se escuchan las tablas opcionales si ya existen, para no romper la sincronización de las demás
     if(cache.tablesOk.recurring) ch.on('postgres_changes', { event:'*', schema:'public', table:'recurring_expenses' }, ()=>afterMutation());
+    if(cache.tablesOk.recurringInc) ch.on('postgres_changes', { event:'*', schema:'public', table:'recurring_incomes' }, ()=>afterMutation());
     if(cache.tablesOk.investments){
       ch.on('postgres_changes', { event:'*', schema:'public', table:'investments' }, ()=>afterMutation());
       ch.on('postgres_changes', { event:'*', schema:'public', table:'investment_moves' }, ()=>afterMutation());
     }
     ch.subscribe();
 
-    // Si la app se queda abierta en el celular y se vuelve a usar otro día, registra los recurrentes que vencieron
+    // Al volver a la app (por ejemplo, otro día): refresca datos, envía pendientes, registra recurrentes y salta al mes actual
     document.addEventListener('visibilitychange', async ()=>{
       if(document.visibilityState !== 'visible') return;
-      if(await generateRecurring()) await afterMutation();
+      await reconnect();
     });
   })();
 })();
